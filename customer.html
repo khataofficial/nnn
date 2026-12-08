@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="My Khata: shops near you, and buy or sell shares of stores.">
+<meta name="theme-color" content="#F3E9D6">
+<title>My Khata · Customer</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="khata-ui.css">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body class="kh-portal">
+<noscript>JavaScript on karein. My Khata ke liye JavaScript zaroori hai.</noscript>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="top-l">
+      <img class="hdr-av" src="icon.svg" alt="" style="width:42px;height:42px;border-radius:50%;flex-shrink:0">
+      <div>
+        <h1>My Khata</h1>
+        <div class="sub" id="p-sub"></div>
+      </div>
+    </div>
+    <div class="icons">
+      <button class="icon-btn" id="p-refresh" type="button" aria-label="Refresh" data-tip="Refresh">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+      </button>
+      <button class="icon-btn" id="p-set" type="button" aria-label="Settings" data-tip="Settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="where" id="where">Aap ki location dhoondi ja rahi hai…</div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" type="button" data-tab="products" role="tab">Products</button>
+    <button class="tab-btn" type="button" data-tab="stores" role="tab">Stores</button>
+    <button class="tab-btn" type="button" data-tab="share" role="tab">Share<span id="tab-share-b"></span></button>
+  </div>
+
+  <section id="v-products">
+    <div class="grand-totals">
+      <div class="gt-card blue"><div class="label">Products</div><div class="value" id="t-prod">0</div></div>
+      <div class="gt-card green"><div class="label">Total stock</div><div class="value" id="t-stock">0</div></div>
+      <div class="gt-card amber"><div class="label">Shops</div><div class="value" id="t-shops">0</div></div>
+    </div>
+    <div class="search-wrap"><input id="q" type="search" placeholder="Product ya shop ka naam likhein…" autocomplete="off"><span class="search-icon">⌕</span></div>
+    <div id="chip" class="filter-row" hidden></div>
+    <div class="cards-grid" id="plist"><div class="empty-page" style="grid-column:1/-1">Loading…</div></div>
+  </section>
+
+  <section id="v-stores" hidden>
+    <div class="grand-totals"><div class="gt-card blue"><div class="label">Stores</div><div class="value" id="t-stores">0</div></div></div>
+    <div id="slist"><div class="empty-page">Loading…</div></div>
+  </section>
+
+  <section id="v-share" hidden></section>
+
+  <a class="open-app" href="index.html">My Khata app kholein →</a>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="portal.js"></script>
+<script src="khata-share.js"></script>
+<script>
+(function () {
+  'use strict';
+  const P = window.KHPortal, SH = window.KHShareUI;
+  const $ = id => document.getElementById(id);
+  const esc = P.esc;
+  const RESTOCK = 5;
+  const lower = s => String(s == null ? '' : s).toLowerCase();
+  const up = s => String(s == null ? '' : s).toUpperCase();
+  const rs = n => SH.rs(n);
+  const rate = shop => SH.rateOf(shop);
+  const hasPos = o => !!o && o.lat != null && o.lng != null && isFinite(o.lat) && isFinite(o.lng);
+  const METHOD = { jazzcash: 'JazzCash', easypaisa: 'EasyPaisa' };
+  function km(a, b) {
+    const T = Math.PI / 180, dLat = (b.lat - a.lat) * T, dLng = (b.lng - a.lng) * T;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * T) * Math.cos(b.lat * T) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  let sb = null, uid = '', username = '';
+  let prefs = { accent: '', mode: 'light' };
+  let shops = null, shopsAt = 0, pos = null, storeFilter = null, saveTimer = null;
+
+  const isMe = u => lower(u) === lower(username);
+  const ownShop = () => (shops || []).find(s => isMe(s.username)) || null;
+
+  async function getShops(force) {
+    if (!force && shops && Date.now() - shopsAt < 30000) return shops;
+    const r = await sb.rpc('public_shops');
+    if (r.error) throw r.error;
+    shops = r.data || [];
+    shopsAt = Date.now();
+    return shops;
+  }
+
+  function sortedShops() {
+    return (shops || []).map(s => Object.assign({}, s, { km: hasPos(pos) && hasPos(s) ? km(pos, s) : null }))
+      .sort((a, b) => (a.km == null) - (b.km == null) || (a.km || 0) - (b.km || 0) || String(a.shop_name).localeCompare(String(b.shop_name)));
+  }
+
+  // ---------- products ----------
+  function renderProducts() {
+    const list = sortedShops();
+    let prods = [];
+    list.forEach(s => (s.products || []).forEach(p => prods.push({
+      name: String(p.name || ''), qty: Number(p.qty) || 0, price: Number(p.price) || 0,
+      shop: s.shop_name, sid: s.username, km: s.km
+    })));
+    prods.sort((a, b) => (a.km == null) - (b.km == null) || (a.km || 0) - (b.km || 0) || a.name.localeCompare(b.name));
+    if (storeFilter) prods = prods.filter(p => lower(p.sid) === lower(storeFilter));
+    const q = $('q').value.trim().toLowerCase();
+    if (q) prods = prods.filter(p => p.name.toLowerCase().includes(q) || String(p.shop).toLowerCase().includes(q));
+
+    $('t-prod').textContent = prods.length;
+    $('t-stock').textContent = prods.reduce((a, p) => a + p.qty, 0).toLocaleString('en-US');
+    $('t-shops').textContent = list.length;
+
+    const sf = storeFilter && list.find(s => lower(s.username) === lower(storeFilter));
+    const chip = $('chip');
+    chip.hidden = !sf;
+    chip.innerHTML = sf ? '<button type="button" class="chip-toggle on" id="chip-x">Sirf: ' + esc(sf.shop_name) + ' ✕</button>' : '';
+    if (sf) $('chip-x').onclick = () => { storeFilter = null; renderAll(); };
+
+    if (shops === null) { $('plist').innerHTML = '<div class="empty-page" style="grid-column:1/-1">Shops load nahi ho sake. Internet check karein.</div>'; return; }
+    $('plist').innerHTML = prods.length ? prods.map(p => {
+      const low = p.qty <= RESTOCK;
+      return '<div class="stock-card' + (low ? ' restock' : '') + '">' +
+        '<div class="stock-name">' + esc(p.name) + '</div>' +
+        '<div class="stock-meta">' + esc(p.shop) + (p.km != null ? ' · ' + p.km.toFixed(1) + ' km' : '') + '</div>' +
+        '<div class="stock-meta">Stock: ' + p.qty + ' · Rate: ' + rs(p.price) + '</div>' +
+        '<span class="stock-badge ' + (low ? 'restock' : 'ok') + '">' + (low ? 'Restock needed' : 'In stock') + '</span>' +
+        '<div class="stock-meta" style="font-weight:700;color:var(--ink)">Value: ' + rs(p.qty * p.price) + '</div>' +
+        '</div>';
+    }).join('') : '<div class="empty-page" style="grid-column:1/-1">' + (list.length ? 'Koi product nahi mila.' : 'Abhi koi shop register nahi hua.') + '</div>';
+  }
+
+  // ---------- stores (market) ----------
+  function renderStores() {
+    const list = sortedShops();
+    $('t-stores').textContent = list.length;
+    if (shops === null) { $('slist').innerHTML = '<div class="empty-page">Stores load nahi ho sake.</div>'; return; }
+    if (!list.length) { $('slist').innerHTML = '<div class="empty-page">Abhi koi store register nahi hua.</div>'; return; }
+    $('slist').innerHTML = list.map((s, i) => {
+      const mine = isMe(s.username);
+      const avail = SH.S.market.filter(m => lower(m.store_username) === lower(s.username)).reduce((a, m) => a + (Number(m.available) || 0), 0);
+      const near = !mine && i === 0 && s.km != null;
+      return '<div class="stock-card" style="margin-bottom:8px">' +
+        '<div class="stock-name">' + esc(s.shop_name) +
+          (mine ? ' <span class="cat-badge business">Aap ka store</span>' : near ? ' <span class="cat-badge personal">Sab se kareeb</span>' : '') + '</div>' +
+        '<div class="stock-meta">' + esc(up(s.username)) + ' · ' + esc([s.city, s.country].filter(Boolean).join(', ') || 'Location unknown') +
+          (s.km != null ? ' · ' + s.km.toFixed(1) + ' km' : '') + ' · ' + (s.products || []).length + ' products</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">' +
+          '<span class="stock-badge ok">' + rs(rate(s)) + ' per share</span>' +
+          '<span class="stock-badge ' + (avail > 0 ? 'ok' : 'fail') + '">' + SH.r2(avail) + ' available</span></div>' +
+        '<div class="btn-row" style="margin-top:8px">' +
+          '<button class="back-btn" type="button" data-act="products" data-store="' + esc(s.username) + '">Products</button>' +
+          (mine ? '' : '<button class="add-btn blue" type="button" style="margin-bottom:0" data-act="buy" data-store="' + esc(s.username) + '">Buy shares</button>') +
+        '</div></div>';
+    }).join('');
+  }
+
+  function renderAll() { renderProducts(); renderStores(); }
+
+  // ---------- views ----------
+  function setView(v) {
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === v));
+    $('v-products').hidden = v !== 'products';
+    $('v-stores').hidden = v !== 'stores';
+    $('v-share').hidden = v !== 'share';
+    if (v === 'share') { const box = $('v-share'); box.innerHTML = ''; box.appendChild(SH.screen()); }
+    renderAll();
+    window.scrollTo(0, 0);
+  }
+
+  function openShareModal(pre) {
+    const ov = SH.modal(pre, () => ov.remove());
+    document.body.appendChild(ov);
+  }
+
+  // ---------- settings: colour, mode, payment details ----------
+  const SWATCHES = [['', 'Default'], ['#8B2635', 'Red'], ['#3A5A8C', 'Blue'], ['#3F6F52', 'Green'], ['#B8863E', 'Gold'], ['#6D28D9', 'Purple'], ['#0E7490', 'Teal'], ['#111111', 'Black']];
+  const MODES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']];
+
+  function saveSoon() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try { prefs = await P.savePrefs(uid, prefs); P.toast('Setting save ho gayi.'); }
+      catch (e) { P.toast('Setting save nahi hui. Internet check karein.'); }
+    }, 400);
+  }
+  function setPrefs(patch) {
+    prefs = Object.assign({}, prefs, patch);
+    P.applyPrefs(prefs);
+    saveSoon();
+  }
+
+  function openSettings() {
+    const ov = document.createElement('div');
+    ov.className = 'modal-overlay';
+    const box = document.createElement('div');
+    box.className = 'modal';
+    ov.appendChild(box);
+    const close = () => ov.remove();
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    box.addEventListener('click', e => e.stopPropagation());
+    box.innerHTML =
+      '<h3>Settings</h3>' +
+      '<div class="stock-card" style="margin-bottom:10px"><div class="stock-name">' + esc(up(username)) + '</div>' +
+        '<div class="stock-meta">Ye aap ka login username hai. Isi se har page par login hota hai.</div>' +
+        '<button class="back-btn" type="button" id="pc-out" style="margin-top:8px">Logout</button></div>' +
+      '<div class="section-title" style="margin:10px 0 8px">Rang (colour)</div>' +
+      '<div class="pc-swatches" id="pc-sw"></div>' +
+      '<div class="pc-custom"><input type="color" id="pc-col" aria-label="Custom colour"><span class="ow-note" style="margin:0">Apna rang chunein</span></div>' +
+      '<div class="section-title" style="margin:14px 0 8px">Mode</div>' +
+      '<div class="pc-modes" id="pc-mode"></div>' +
+      '<div class="section-title" style="margin:14px 0 8px">Payment details (shares bechne ke liye)</div>' +
+      '<div class="stock-card" style="margin-bottom:8px"><div class="ow-note" style="margin:0 0 8px">Buyer is number par payment bhejega. Ye sirf holder ke sale ke liye zaroori hai.</div>' +
+        '<div class="pc-modes" id="pay-m"></div>' +
+        '<div class="field" style="margin-top:8px"><label>Account number</label><input id="pay-n" type="tel" inputmode="tel" placeholder="03XXXXXXXXX" autocomplete="off"></div>' +
+        '<div class="btn-row"><button class="add-btn blue" type="button" id="pay-save" style="margin-bottom:0">Save payment details</button></div></div>' +
+      '<div class="modal-actions"><button class="confirm blue" id="pc-done" type="button">Done</button></div>';
+    document.body.appendChild(ov);
+
+    const paintPicks = () => {
+      const sw = box.querySelector('#pc-sw');
+      sw.innerHTML = '';
+      SWATCHES.forEach(([v, l]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pc-sw' + ((prefs.accent || '') === v ? ' on' : '');
+        b.title = l; b.setAttribute('aria-label', l);
+        b.style.background = v || 'linear-gradient(135deg, #111111 50%, #ffffff 50%)';
+        b.onclick = () => { setPrefs({ accent: v }); paintPicks(); };
+        sw.appendChild(b);
+      });
+      const md = box.querySelector('#pc-mode');
+      md.innerHTML = '';
+      MODES.forEach(([v, l]) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-toggle' + (prefs.mode === v ? ' on' : '');
+        b.textContent = l;
+        b.onclick = () => { setPrefs({ mode: v }); paintPicks(); };
+        md.appendChild(b);
+      });
+      const col = box.querySelector('#pc-col');
+      col.value = /^#[0-9a-fA-F]{6}$/.test(prefs.accent || '') ? prefs.accent : '#8b2635';
+      col.oninput = e => setPrefs({ accent: e.target.value });
+    };
+    paintPicks();
+
+    // payment details
+    let payMethod = 'jazzcash';
+    const paintPay = () => {
+      const pm = box.querySelector('#pay-m');
+      pm.innerHTML = '';
+      Object.keys(METHOD).forEach(k => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip-toggle' + (payMethod === k ? ' on' : '');
+        b.textContent = METHOD[k];
+        b.onclick = () => { payMethod = k; paintPay(); };
+        pm.appendChild(b);
+      });
+    };
+    paintPay();
+    sb.rpc('my_pay_details').then(r => {
+      const row = r && r.data && r.data[0];
+      if (row) { payMethod = row.pay_method; box.querySelector('#pay-n').value = row.pay_number; paintPay(); }
+    });
+    box.querySelector('#pay-save').onclick = async () => {
+      const num = box.querySelector('#pay-n').value.trim();
+      const r = await sb.rpc('set_pay_details', { p_method: payMethod, p_number: num });
+      if (r.error) return P.toast(SH.errText(r.error));
+      P.toast(num ? 'Payment details save ho gayi.' : 'Payment details hata di gayi.');
+    };
+
+    box.querySelector('#pc-out').onclick = () => P.signOut();
+    box.querySelector('#pc-done').onclick = close;
+  }
+
+  // ---------- data ----------
+  async function refreshAll() {
+    try { await getShops(true); } catch (e) { P.toast('Stores load nahi hue. Internet check karein.'); }
+    renderAll();
+    SH.refresh();
+  }
+
+  function bind() {
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => { b.onclick = () => setView(b.getAttribute('data-tab')); });
+    $('q').addEventListener('input', renderProducts);
+    $('slist').addEventListener('click', e => {
+      const b = e.target.closest && e.target.closest('[data-act]'); if (!b) return;
+      const store = b.getAttribute('data-store') || '';
+      if (b.getAttribute('data-act') === 'products') { storeFilter = store; setView('products'); }
+      if (b.getAttribute('data-act') === 'buy') SH.open('buy', store);
+    });
+    $('p-set').onclick = openSettings;
+    $('p-refresh').onclick = async () => { await refreshAll(); P.toast('Taaza ho gaya.'); };
+    setInterval(() => { if (!document.hidden) refreshAll(); }, 90000);
+  }
+
+  // ---------- boot ----------
+  async function boot() {
+    try { sb = P.client(); }
+    catch (e) { document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">' + esc(e.message) + '</p>'; return; }
+
+    const session = await P.requireLogin();
+    uid = session.user.id;
+    username = P.usernameOf(session);
+    prefs = await P.loadPrefs(uid);
+    P.applyPrefs(prefs);
+
+    $('p-sub').textContent = up(username) + ' · Customer';
+    $('app').hidden = false;
+
+    SH.setContext({
+      rpc: (fn, args) => Promise.resolve(sb.rpc(fn, args)).then(r => r || { data: null, error: null }, e => ({ data: null, error: e })),
+      shops: () => getShops(true),
+      me: () => ({ username: lower(username), uid: uid }),
+      guest: () => false,
+      legacy: () => [],
+      openModal: pre => openShareModal(pre),
+      toast: m => P.toast(m),
+      onBadge: n => { $('tab-share-b').innerHTML = n ? '<span class="sh-badge">' + n + '</span>' : ''; }
+    });
+
+    bind();
+    await refreshAll();
+    setView('products');
+
+    P.geo().then(g => {
+      pos = hasPos(g) ? g : null;
+      $('where').textContent = pos
+        ? 'Aap ki location (IP se): ' + ([g.city, g.country].filter(Boolean).join(', ') || 'mili')
+        : 'Location nahi mili. Stores naam ke hisab se dikh rahi hain.';
+      renderAll();
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

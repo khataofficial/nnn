@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F3E9D6">
+<title>Admin · My Khata</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="khata-ui.css">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body class="kh-portal">
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="top-l">
+      <img class="hdr-av" src="icon.svg" alt="" style="width:42px;height:42px;border-radius:50%;flex-shrink:0">
+      <div>
+        <h1>Admin <span class="portal-admin-tag">Admin</span></h1>
+        <div class="sub" id="a-sub">Payments &amp; plans</div>
+      </div>
+    </div>
+    <div class="icons">
+      <button class="icon-btn" id="a-refresh" type="button" aria-label="Refresh" data-tip="Refresh">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+      </button>
+      <button class="icon-btn" id="a-out" type="button" aria-label="Logout" data-tip="Logout">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="grand-totals">
+    <div class="gt-card amber adm-stat"><div class="label">Pending</div><div class="value" id="s-pend">0</div></div>
+    <div class="gt-card green adm-stat"><div class="label">Approved</div><div class="value" id="s-ok">0</div></div>
+    <div class="gt-card blue adm-stat"><div class="label">Revenue (approved)</div><div class="value" id="s-rev">Rs 0</div></div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" type="button" data-tab="pending">Pending</button>
+    <button class="tab-btn" type="button" data-tab="all">All payments</button>
+    <button class="tab-btn" type="button" data-tab="user">Find user</button>
+  </div>
+
+  <section id="v-pending"></section>
+
+  <section id="v-all" hidden>
+    <div class="filter-row" id="filters"></div>
+    <div id="all-list"></div>
+  </section>
+
+  <section id="v-user" hidden>
+    <div class="search-wrap"><input id="u-q" type="text" autocapitalize="none" placeholder="Username likhein, e.g. PK001" autocomplete="off"></div>
+    <button class="add-btn" id="u-go" type="button">Search</button>
+    <div id="u-res"></div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="portal.js"></script>
+<script>
+(function () {
+  'use strict';
+  const P = window.KHPortal;
+  const $ = id => document.getElementById(id);
+  const esc = P.esc;
+  const up = s => String(s == null ? '' : s).toUpperCase();
+  const money = n => 'Rs ' + Math.round(Number(n) || 0).toLocaleString('en-US');
+  const PLAN = { monthly: 'Monthly', yearly: 'Yearly' };
+  const METHOD = { jazzcash: 'JazzCash', easypaisa: 'EasyPaisa', bank: 'Bank transfer' };
+  const dt = v => { const t = Date.parse(v); return isFinite(t) ? new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; };
+  const dOnly = v => { const t = Date.parse(v); return isFinite(t) ? new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'; };
+
+  let sb = null, all = [], filter = 'all', timer = null;
+
+  function errText(e) {
+    const m = String((e && (e.message || e.hint)) || '');
+    if (/NOT_ADMIN/.test(m)) return 'Ye account admin nahi hai.';
+    if (/NOT_PENDING/.test(m)) return 'Ye payment pehle hi decide ho chuki hai.';
+    return m || 'Kuch masla hua. Dobara koshish karein.';
+  }
+
+  function notAdmin() {
+    document.body.innerHTML =
+      '<div class="kh-gate"><div class="kh-gate-card">' +
+      '<h1>Admin nahi</h1>' +
+      '<div class="kh-gate-sub">Ye account admin ke liye approved nahi hai. Admin se kahein ke profile mein is_admin true kare.</div>' +
+      '<button class="add-btn" id="na-out" type="button">Logout</button></div></div>';
+    document.getElementById('na-out').onclick = () => P.signOut();
+  }
+
+  async function loadAll() {
+    const r = await sb.rpc('admin_payments', { p_status: null });
+    if (r.error) {
+      if (/NOT_ADMIN/.test(r.error.message || '')) return notAdmin();
+      P.toast(errText(r.error));
+      return;
+    }
+    all = r.data || [];
+    renderStats();
+    renderPending();
+    renderAll();
+  }
+
+  function renderStats() {
+    const pend = all.filter(p => p.status === 'pending');
+    const ok = all.filter(p => p.status === 'approved');
+    $('s-pend').textContent = pend.length;
+    $('s-ok').textContent = ok.length;
+    $('s-rev').textContent = money(ok.reduce((a, p) => a + (Number(p.amount) || 0), 0));
+  }
+
+  function card(p) {
+    const st = { pending: ['restock', 'Pending'], approved: ['ok', 'Approved'], rejected: ['fail', 'Rejected'] }[p.status] || ['fail', p.status];
+    const planNow = p.user_plan && p.user_expires && Date.parse(p.user_expires) > Date.now()
+      ? PLAN[p.user_plan] + ' · till ' + dOnly(p.user_expires)
+      : 'No active plan';
+    return '<div class="stock-card ' + (p.status === 'pending' ? 'restock' : p.status === 'approved' ? '' : 'fail') + '" style="margin-bottom:8px">' +
+      '<div class="stock-name">' + esc(up(p.username)) + ' · ' + money(p.amount) + ' · ' + (PLAN[p.plan] || p.plan) + '</div>' +
+      '<div class="stock-meta">' + esc(METHOD[p.method] || p.method) + ' · TXN <span class="txn-code">' + esc(p.txn_id) + '</span> · ' + dt(p.created_at) + '</div>' +
+      '<div class="stock-meta">Abhi ka plan: ' + esc(planNow) + '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">' +
+        '<span class="stock-badge ' + st[0] + '">' + st[1] + '</span>' +
+        (p.status === 'pending'
+          ? '<button class="add-btn secondary" type="button" style="margin:0;width:auto;padding:8px 14px" data-act="approve" data-id="' + p.id + '">Approve</button>' +
+            '<button class="add-btn" type="button" style="margin:0;width:auto;padding:8px 14px;background:#7a1010" data-act="reject" data-id="' + p.id + '">Reject</button>'
+          : '') +
+        '<button class="back-btn" type="button" data-act="copy" data-txn="' + esc(p.txn_id) + '">Copy TXN</button>' +
+      '</div></div>';
+  }
+
+  function renderPending() {
+    const list = all.filter(p => p.status === 'pending');
+    $('v-pending').innerHTML = list.length
+      ? list.map(card).join('')
+      : '<div class="no-results">Koi pending payment nahi.</div>';
+  }
+
+  function renderAll() {
+    const names = [['all', 'All'], ['pending', 'Pending'], ['approved', 'Approved'], ['rejected', 'Rejected']];
+    $('filters').innerHTML = names.map(([v, l]) => '<button type="button" class="chip-toggle' + (filter === v ? ' on' : '') + '" data-f="' + v + '">' + l + '</button>').join('');
+    const list = all.filter(p => filter === 'all' || p.status === filter);
+    $('all-list').innerHTML = list.length ? list.map(card).join('') : '<div class="no-results">Is filter mein kuch nahi.</div>';
+  }
+
+  async function decide(id, approve) {
+    if (!window.confirm(approve
+      ? 'Ye payment approve karein? Plan is user ke liye activate ho jayega.'
+      : 'Ye payment reject karein?')) return;
+    const fn = approve ? 'admin_approve_payment' : 'admin_reject_payment';
+    const r = await sb.rpc(fn, { p_id: Number(id) });
+    if (r.error) return P.toast(errText(r.error));
+    P.toast(approve ? 'Approve ho gaya. Plan activate ho gaya.' : 'Reject ho gaya.');
+    loadAll();
+  }
+
+  function onListClick(e) {
+    const b = e.target.closest && e.target.closest('[data-act]'); if (!b) return;
+    const a = b.getAttribute('data-act');
+    if (a === 'approve') return decide(b.getAttribute('data-id'), true);
+    if (a === 'reject') return decide(b.getAttribute('data-id'), false);
+    if (a === 'copy') {
+      const t = b.getAttribute('data-txn') || '';
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => P.toast('TXN copy ho gaya'), () => P.toast(t));
+      else P.toast(t);
+    }
+  }
+
+  // Find a user by username and set their plan (admin_set_plan sets the expiry from today)
+  async function findUser() {
+    const name = $('u-q').value.trim();
+    if (!name) return P.toast('Username likhein.');
+    const r = await sb.rpc('admin_find_user', { p_username: name });
+    if (r.error) return P.toast(errText(r.error));
+    const u = (r.data || [])[0];
+    if (!u) { $('u-res').innerHTML = '<div class="no-results">Ye username nahi mila.</div>'; return; }
+    const active = u.plan && u.plan_expires_at && Date.parse(u.plan_expires_at) > Date.now();
+    $('u-res').innerHTML =
+      '<div class="stock-card" style="margin-top:12px">' +
+        '<div class="adm-user">' + esc(up(u.username)) + '</div>' +
+        '<div class="stock-meta">Plan: ' + esc(active ? (PLAN[u.plan] || u.plan) + ' · till ' + dOnly(u.plan_expires_at) : 'No active plan') + '</div>' +
+        '<div class="btn-row" style="margin-top:10px">' +
+          '<button class="add-btn secondary" type="button" style="margin-bottom:0" data-set="monthly">Monthly (30 din)</button>' +
+          '<button class="add-btn blue" type="button" style="margin-bottom:0" data-set="yearly">Yearly (365 din)</button>' +
+        '</div>' +
+        '<button class="back-btn" type="button" data-set="none" style="margin-top:10px">Plan hatayein</button>' +
+      '</div>';
+    $('u-res').querySelectorAll('[data-set]').forEach(b => {
+      b.onclick = async () => {
+        const plan = b.getAttribute('data-set');
+        const label = plan === 'none' ? 'plan hata dein' : (PLAN[plan] + ' plan set karein');
+        if (!window.confirm(up(u.username) + ' ka ' + label + '?')) return;
+        const s = await sb.rpc('admin_set_plan', { p_uid: u.user_id, p_plan: plan });
+        if (s.error) return P.toast(errText(s.error));
+        P.toast('Plan update ho gaya');
+        findUser();
+      };
+    });
+  }
+
+  function bind() {
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => b.onclick = () => {
+      const v = b.getAttribute('data-tab');
+      document.querySelectorAll('.tabs [data-tab]').forEach(x => x.classList.toggle('active', x === b));
+      $('v-pending').hidden = v !== 'pending';
+      $('v-all').hidden = v !== 'all';
+      $('v-user').hidden = v !== 'user';
+    });
+    $('filters').onclick = e => {
+      const b = e.target.closest && e.target.closest('[data-f]'); if (!b) return;
+      filter = b.getAttribute('data-f'); renderAll();
+    };
+    $('v-pending').onclick = onListClick;
+    $('all-list').onclick = onListClick;
+    $('u-go').onclick = findUser;
+    $('u-q').addEventListener('keydown', e => { if (e.key === 'Enter') findUser(); });
+    $('a-refresh').onclick = () => loadAll();
+    $('a-out').onclick = () => P.signOut();
+    timer = setInterval(() => { if (!document.hidden) loadAll(); }, 60000);
+  }
+
+  async function boot() {
+    try { sb = P.client(); }
+    catch (e) { document.body.innerHTML = '<p style="padding:24px;font-family:sans-serif">' + esc(e.message) + '</p>'; return; }
+    const session = await P.requireLogin();
+    const name = P.usernameOf(session);
+    $('a-sub').textContent = up(name) + ' · Payments & plans';
+    $('app').hidden = false;
+    bind();
+    await loadAll();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
